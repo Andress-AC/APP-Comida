@@ -56,7 +56,7 @@ export default function LoginPage() {
       </form>
       <p className="text-center text-sm mt-4 text-white/40">
         ¿No tienes cuenta?{" "}
-        <Link href="/register" className="text-amber-500 hover:text-amber-400 transition-colors">
+        <Link href="/register" style={{ color: "var(--amber)" }} className="transition-colors hover:opacity-80">
           Regístrate
         </Link>
       </p>
