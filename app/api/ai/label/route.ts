@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
       carbs: Math.round((Number(parsed.carbs) || 0) * 10) / 10,
       sugar: Math.round((Number(parsed.sugar) || 0) * 10) / 10,
       fiber: Math.round((Number(parsed.fiber) || 0) * 10) / 10,
-      salt: Math.round((Number(parsed.salt) || 0) * 10) / 10,
+      salt: Math.round((Number(parsed.salt) || 0) * 100) / 100,
       image_url: null as null,
     };
 
