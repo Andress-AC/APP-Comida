@@ -20,11 +20,11 @@ export default function BottomNav() {
       <div
         className="flex justify-around items-center h-16 px-1 rounded-2xl"
         style={{
-          background: 'rgba(6, 15, 30, 0.90)',
+          background: 'rgba(255,255,255,0.92)',
           backdropFilter: 'blur(28px)',
           WebkitBackdropFilter: 'blur(28px)',
-          border: '1px solid var(--border-warm)',
-          boxShadow: '0 0 0 1px rgba(0,212,170,0.06), 0 8px 40px rgba(0,0,0,0.5)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: '0 2px 24px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06)',
         }}
       >
         {tabs.map((tab) => {
