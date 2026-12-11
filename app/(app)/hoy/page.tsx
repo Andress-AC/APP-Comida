@@ -15,7 +15,69 @@ import ShareDayButton from "@/components/ShareDayButton";
 import { getFavorites } from "@/actions/favorites";
 import { getTemplates } from "@/actions/templates";
 import { fetchAllRows } from "@/lib/fetch-all-foods";
+import { Suspense } from "react";
 
+// ── Formulario diferido: foods + recipes se cargan en segundo plano ──────────
+async function FormSection({ userId, today, hasLogsToday }: { userId: string; today: string; hasLogsToday: boolean }) {
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().slice(0, 10);
+
+  const supabase = await createClient();
+  const [foodsData, recipesResult, favs, templates, recentLogsResult] = await Promise.all([
+    fetchAllRows(supabase, "foods", "*, food_units(*)"),
+    supabase
+      .from("recipes")
+      .select("*, recipe_ingredients(*, food:foods(*))")
+      .order("name"),
+    getFavorites(),
+    getTemplates(),
+    supabase
+      .from("daily_logs")
+      .select("food_id")
+      .eq("user_id", userId)
+      .not("food_id", "is", null)
+      .gte("date", thirtyDaysAgoStr)
+      .order("logged_at", { ascending: false })
+      .limit(300),
+  ]);
+
+  const allFoods = (foodsData ?? []) as FoodWithUnits[];
+  const freqMap = new Map<string, number>();
+  for (const row of recentLogsResult.data ?? []) {
+    if (row.food_id) freqMap.set(row.food_id, (freqMap.get(row.food_id) ?? 0) + 1);
+  }
+  const recentFoods = [...freqMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([id]) => allFoods.find((f) => f.id === id))
+    .filter(Boolean) as FoodWithUnits[];
+
+  return (
+    <>
+      <TemplateSection templates={templates} hasLogsToday={hasLogsToday} />
+      <ManualLogForm
+        foods={allFoods}
+        recipes={(recipesResult.data ?? []) as RecipeWithIngredients[]}
+        favoriteFoodIds={favs.foodIds}
+        favoriteRecipeIds={favs.recipeIds}
+        recentFoods={recentFoods}
+      />
+    </>
+  );
+}
+
+function FormSkeleton() {
+  return (
+    <div className="glass-card-static p-4 space-y-3 animate-pulse">
+      <div className="h-3 w-24 rounded" style={{ background: "var(--border-subtle)" }} />
+      <div className="h-10 w-full rounded-lg" style={{ background: "var(--border-subtle)" }} />
+      <div className="h-10 w-full rounded-lg" style={{ background: "var(--border-subtle)" }} />
+    </div>
+  );
+}
+
+// ── Página principal: solo queries rápidas ───────────────────────────────────
 export default async function HoyPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -29,78 +91,44 @@ export default async function HoyPage() {
   const dayStartHour = profile?.day_start_hour ?? 5;
   const today = getEffectiveDateStr(dayStartHour);
 
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().slice(0, 10);
-
-  const [logsResult, goalsResult, overridesResult, foodsData, recipesResult, noteResult, exerciseResult, favs, templates, recentLogsResult] =
-    await Promise.all([
-      supabase
-        .from("daily_logs")
-        .select("*, food:foods(*, food_units(*)), recipe:recipes(*, recipe_ingredients(*, food:foods(*)))")
-        .eq("user_id", user!.id)
-        .eq("date", today)
-        .order("logged_at"),
-      supabase
-        .from("user_goals")
-        .select("*")
-        .eq("user_id", user!.id),
-      supabase
-        .from("goal_overrides")
-        .select("*")
-        .eq("user_id", user!.id)
-        .eq("date", today),
-      fetchAllRows(supabase, "foods", "*, food_units(*)"),
-      supabase
-        .from("recipes")
-        .select("*, recipe_ingredients(*, food:foods(*))")
-        .order("name"),
-      supabase
-        .from("daily_notes")
-        .select("*")
-        .eq("user_id", user!.id)
-        .eq("date", today)
-        .single(),
-      supabase
-        .from("daily_exercise")
-        .select("*")
-        .eq("user_id", user!.id)
-        .eq("date", today)
-        .order("created_at"),
-      getFavorites(),
-      getTemplates(),
-      supabase
-        .from("daily_logs")
-        .select("food_id")
-        .eq("user_id", user!.id)
-        .not("food_id", "is", null)
-        .gte("date", thirtyDaysAgoStr)
-        .order("logged_at", { ascending: false })
-        .limit(300),
-    ]);
+  const [logsResult, goalsResult, overridesResult, noteResult, exerciseResult] = await Promise.all([
+    supabase
+      .from("daily_logs")
+      .select("*, food:foods(*, food_units(*)), recipe:recipes(*, recipe_ingredients(*, food:foods(*)))")
+      .eq("user_id", user!.id)
+      .eq("date", today)
+      .order("logged_at"),
+    supabase
+      .from("user_goals")
+      .select("*")
+      .eq("user_id", user!.id),
+    supabase
+      .from("goal_overrides")
+      .select("*")
+      .eq("user_id", user!.id)
+      .eq("date", today),
+    supabase
+      .from("daily_notes")
+      .select("*")
+      .eq("user_id", user!.id)
+      .eq("date", today)
+      .single(),
+    supabase
+      .from("daily_exercise")
+      .select("*")
+      .eq("user_id", user!.id)
+      .eq("date", today)
+      .order("created_at"),
+  ]);
 
   const logs = (logsResult.data ?? []) as DailyLog[];
   const exercises = (exerciseResult.data ?? []) as DailyExercise[];
-
-  // Compute top-8 most frequent foods in last 30 days
-  const freqMap = new Map<string, number>();
-  for (const row of recentLogsResult.data ?? []) {
-    if (row.food_id) freqMap.set(row.food_id, (freqMap.get(row.food_id) ?? 0) + 1);
-  }
-  const allFoods = (foodsData ?? []) as FoodWithUnits[];
-  const recentFoods = [...freqMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([id]) => allFoods.find((f) => f.id === id))
-    .filter(Boolean) as FoodWithUnits[];
   const totals = calcDayTotals(logs);
   const effectiveGoals = getEffectiveGoals(
     goalsResult.data ?? [],
     overridesResult.data ?? [],
     getEffectiveDate(dayStartHour)
   );
-
-  const stepsEntry = exercises.find((e) => e.steps != null);
   const caloriesBurned = exercises.reduce((sum, e) => sum + (e.calories_burned ?? 0), 0);
 
   return (
@@ -122,18 +150,13 @@ export default async function HoyPage() {
 
       <AiInput />
 
-      <TemplateSection templates={templates} hasLogsToday={logs.length > 0} />
-
-      <ManualLogForm
-        foods={allFoods}
-        recipes={(recipesResult.data ?? []) as RecipeWithIngredients[]}
-        favoriteFoodIds={favs.foodIds}
-        favoriteRecipeIds={favs.recipeIds}
-        recentFoods={recentFoods}
-      />
+      {/* Formulario de añadir: carga en streaming mientras el resto ya se ve */}
+      <Suspense fallback={<FormSkeleton />}>
+        <FormSection userId={user!.id} today={today} hasLogsToday={logs.length > 0} />
+      </Suspense>
 
       <div className="space-y-2">
-        <h2 className="text-xs font-medium text-white/40 uppercase tracking-wider">
+        <h2 className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
           Registros de hoy ({logs.length})
         </h2>
         <LogsByMeal logs={logs} />
@@ -142,7 +165,7 @@ export default async function HoyPage() {
       <ExerciseSection
         date={today}
         exercises={exercises}
-        currentSteps={stepsEntry?.steps ?? null}
+        currentSteps={exercises.find((e) => e.steps != null)?.steps ?? null}
       />
 
       <DailyNoteEditor
