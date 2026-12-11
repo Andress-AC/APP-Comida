@@ -23,7 +23,7 @@ export async function getTemplates(): Promise<DayTemplate[]> {
 
   const { data } = await supabase
     .from("day_templates")
-    .select("*, day_template_items(*)")
+    .select("*, day_template_items(*, food:foods(name, brand), recipe:recipes(name))")
     .eq("user_id", user!.id)
     .order("created_at", { ascending: false });
 
@@ -92,6 +92,37 @@ export async function applyTemplate(templateId: string) {
   if (insertError) return { error: insertError.message };
 
   revalidatePath("/hoy");
+  return { success: true, count: newLogs.length };
+}
+
+export async function applyTemplateItems(templateId: string, selectedItemIds: string[], targetDate?: string) {
+  const { supabase, user, today } = await getUserAndDate();
+  const date = targetDate ?? today;
+
+  const { data: items, error } = await supabase
+    .from("day_template_items")
+    .select("*")
+    .eq("template_id", templateId)
+    .in("id", selectedItemIds);
+
+  if (error) return { error: error.message };
+  if (!items || items.length === 0) return { error: "No hay elementos seleccionados" };
+
+  const newLogs = items.map((item) => ({
+    user_id: user.id,
+    date,
+    food_id: item.food_id,
+    recipe_id: item.recipe_id,
+    quantity_grams: item.quantity_grams,
+    multiplier: item.multiplier ?? 1,
+    meal_type: item.meal_type,
+  }));
+
+  const { error: insertError } = await supabase.from("daily_logs").insert(newLogs);
+  if (insertError) return { error: insertError.message };
+
+  revalidatePath("/hoy");
+  revalidatePath("/historial", "layout");
   return { success: true, count: newLogs.length };
 }
 

@@ -234,6 +234,8 @@ export interface DayTemplateItem {
   multiplier: number;
   meal_type: MealCategory;
   created_at: string;
+  food?: { name: string; brand: string } | null;
+  recipe?: { name: string } | null;
 }
 
 export interface MacroTotals {
