@@ -17,12 +17,7 @@ export default async function AppLayout({
 
   return (
     <div className="min-h-screen pb-24 relative" style={{ zIndex: 1 }}>
-      {/* Animated background orbs */}
-      <div className="orb-teal" />
-      <div className="orb-blue" />
-      <div className="orb-deep" />
-
-      <header className="sticky top-0 z-40" style={{ background: 'linear-gradient(180deg, var(--bg-surface) 90%, transparent)' }}>
+      <header className="sticky top-0 z-40" style={{ background: 'var(--bg-surface)' }}>
         <div className="max-w-lg mx-auto px-5 py-4 flex items-center justify-between">
           <h1 className="heading-display text-xl tracking-tight">
             <span className="text-warm">Nailed</span>Macros

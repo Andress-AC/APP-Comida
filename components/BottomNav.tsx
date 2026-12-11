@@ -20,9 +20,7 @@ export default function BottomNav() {
       <div
         className="flex justify-around items-center h-16 px-1 rounded-2xl"
         style={{
-          background: 'rgba(255,255,255,0.92)',
-          backdropFilter: 'blur(28px)',
-          WebkitBackdropFilter: 'blur(28px)',
+          background: '#FFFFFF',
           border: '1px solid var(--border-subtle)',
           boxShadow: '0 2px 24px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06)',
         }}
