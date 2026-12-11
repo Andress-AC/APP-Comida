@@ -37,7 +37,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
   const [saving, setSaving] = useState(false);
 
   // Recipe ingredient editor
-  const [showIngredientEditor, setShowIngredientEditor] = useState(false);
+  const [removedIngredients, setRemovedIngredients] = useState<Set<string>>(new Set());
   // ingredientOverrides: ingredient id → custom grams (overrides original)
   const [ingredientOverrides, setIngredientOverrides] = useState<Record<string, string>>({});
 
@@ -65,7 +65,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
     setSelectedRecipe(null);
     setQuantity(t === "recipe" ? "1" : "");
     setUnit("grams");
-    setShowIngredientEditor(false);
+    setRemovedIngredients(new Set());
     setIngredientOverrides({});
   }
 
@@ -74,7 +74,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
     setSelectedRecipe(null);
     setQuantity("");
     setUnit("grams");
-    setShowIngredientEditor(false);
+    setRemovedIngredients(new Set());
     setIngredientOverrides({});
     setCustomName("");
     setCustomKcal("");
@@ -87,7 +87,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
   function handleSelectRecipe(r: { id: string; name: string }) {
     const full = sortedRecipes.find((x) => x.id === r.id) ?? null;
     setSelectedRecipe(full);
-    setShowIngredientEditor(false);
+    setRemovedIngredients(new Set());
     setIngredientOverrides({});
   }
 
@@ -97,6 +97,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
     const mult = Number(quantity) || 1;
     let kcal = 0, protein = 0, fat = 0, carbs = 0, fiber = 0;
     for (const ing of selectedRecipe.recipe_ingredients) {
+      if (removedIngredients.has(ing.id)) continue;
       const override = ingredientOverrides[ing.id];
       const grams = override !== undefined ? Number(override) || 0 : (ing.quantity_grams ?? 0);
       const factor = grams / 100;
@@ -115,7 +116,21 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
     };
   }
 
-  const hasIngredientEdits = Object.keys(ingredientOverrides).length > 0;
+  const hasIngredientEdits =
+    removedIngredients.size > 0 ||
+    (selectedRecipe?.recipe_ingredients ?? []).some((ing) => {
+      const o = ingredientOverrides[ing.id];
+      return o !== undefined && Number(o) !== Number(ing.quantity_grams ?? 0);
+    });
+
+  function toggleRemoved(id: string) {
+    setRemovedIngredients((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   async function handleSubmit() {
     setSaving(true);
@@ -130,7 +145,7 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
       if (hasIngredientEdits) {
         const m = computeIngredientMacros()!;
         await logCustomMacros(
-          selectedRecipe.name,
+          `${selectedRecipe.name} (ajustada)`,
           m.kcal,
           m.protein,
           m.fat,
@@ -160,7 +175,8 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
 
   const canSubmit =
     type === "food" ? !!selectedFood && !!quantity
-    : type === "recipe" ? !!selectedRecipe && !!quantity
+    : type === "recipe" ? !!selectedRecipe && !!quantity &&
+        (removedIngredients.size === 0 || removedIngredients.size < selectedRecipe.recipe_ingredients.length)
     : !!customKcal;
 
   const TABS: { key: LogType; label: string }[] = [
@@ -247,79 +263,84 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
                 ✓ {selectedRecipe.name}
               </p>
 
-              {/* Ingredient editor toggle */}
               {selectedRecipe.recipe_ingredients.length > 0 && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowIngredientEditor((v) => !v)}
-                    className="flex items-center gap-1.5 text-xs font-medium transition-colors"
-                    style={{ color: showIngredientEditor ? "var(--amber)" : "var(--text-muted)" }}
-                  >
-                    <svg
-                      width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                      style={{ transform: showIngredientEditor ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.15s" }}
-                    >
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                    Ajustar ingredientes
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                      Ingredientes (por ración)
+                    </p>
                     {hasIngredientEdits && (
-                      <span
-                        className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold"
-                        style={{ background: "var(--amber-glow)", color: "var(--amber)" }}
+                      <button
+                        type="button"
+                        onClick={() => { setIngredientOverrides({}); setRemovedIngredients(new Set()); }}
+                        className="text-xs"
+                        style={{ color: "var(--text-muted)" }}
                       >
-                        editado
-                      </span>
+                        Restaurar
+                      </button>
                     )}
-                  </button>
+                  </div>
 
-                  {showIngredientEditor && (
-                    <div
-                      className="mt-2 rounded-xl overflow-hidden"
-                      style={{ border: "1px solid var(--border-subtle)" }}
-                    >
-                      {selectedRecipe.recipe_ingredients.map((ing) => {
-                        const override = ingredientOverrides[ing.id];
-                        const displayVal = override !== undefined ? override : String(ing.quantity_grams ?? "");
-                        const isEdited = override !== undefined && override !== String(ing.quantity_grams ?? "");
-                        return (
-                          <div
-                            key={ing.id}
-                            className="flex items-center gap-3 px-3 py-2.5 border-b last:border-b-0"
-                            style={{ borderColor: "var(--border-subtle)", background: isEdited ? "var(--amber-glow)" : undefined }}
+                  <div className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border-subtle)" }}>
+                    {selectedRecipe.recipe_ingredients.map((ing) => {
+                      const removed = removedIngredients.has(ing.id);
+                      const override = ingredientOverrides[ing.id];
+                      const displayVal = override !== undefined ? override : String(ing.quantity_grams ?? "");
+                      const isEdited = override !== undefined && Number(override) !== Number(ing.quantity_grams ?? 0);
+                      return (
+                        <div
+                          key={ing.id}
+                          className="flex items-center gap-2 pl-3 pr-1 py-1.5 border-b last:border-b-0"
+                          style={{
+                            borderColor: "var(--border-subtle)",
+                            background: isEdited && !removed ? "var(--amber-glow)" : undefined,
+                            opacity: removed ? 0.45 : 1,
+                          }}
+                        >
+                          <p
+                            className="flex-1 min-w-0 text-sm truncate"
+                            style={{ color: "var(--text-primary)", textDecoration: removed ? "line-through" : undefined }}
                           >
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-medium text-white/70 truncate">{ing.food?.name ?? "?"}</p>
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                            {ing.food?.name ?? "?"}
+                          </p>
+                          {!removed && (
+                            <div className="flex items-center gap-1 flex-shrink-0">
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
-                                step="1"
                                 value={displayVal}
                                 onChange={(e) =>
                                   setIngredientOverrides((prev) => ({ ...prev, [ing.id]: e.target.value }))
                                 }
-                                className="w-16 text-xs text-right px-2 py-1 rounded-lg"
+                                className="w-20 text-base text-right px-2 py-1.5 rounded-lg"
                                 style={{
-                                  background: "rgba(255,255,255,0.06)",
+                                  background: "#FFFFFF",
                                   border: `1px solid ${isEdited ? "var(--border-warm-strong)" : "var(--border-subtle)"}`,
-                                  color: isEdited ? "var(--amber)" : "var(--text-secondary)",
+                                  color: isEdited ? "var(--amber)" : "var(--text-primary)",
                                   outline: "none",
                                 }}
                               />
                               <span className="text-xs" style={{ color: "var(--text-muted)" }}>g</span>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleRemoved(ing.id)}
+                            aria-label={removed ? "Recuperar ingrediente" : "Quitar ingrediente"}
+                            className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg"
+                            style={{ color: removed ? "var(--amber)" : "var(--coral)" }}
+                          >
+                            {removed ? "↺" : "✕"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
 
-                  {/* Preview macros when edited */}
                   {previewMacros && (
-                    <p className="text-xs mt-1.5 px-2 py-1 rounded-lg" style={{ color: "var(--text-secondary)", background: "var(--bg-card)" }}>
-                      {Math.round(previewMacros.kcal)} kcal · {previewMacros.protein}g P · {previewMacros.fat}g G · {previewMacros.carbs}g C
+                    <p className="text-xs px-2 py-1 rounded-lg" style={{ color: "var(--text-secondary)", background: "var(--bg-card)" }}>
+                      Total ajustado: {Math.round(previewMacros.kcal)} kcal · {previewMacros.protein}g P · {previewMacros.fat}g G · {previewMacros.carbs}g C
                     </p>
                   )}
                 </div>
