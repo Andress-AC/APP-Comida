@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { DailyLog, DailyExercise, FoodWithUnits, RecipeWithIngredients } from "@/lib/types";
+import { DailyLog, DailyExercise, LogFoodOption, LogRecipeOption, LOG_FOOD_COLUMNS, LOG_RECIPE_COLUMNS } from "@/lib/types";
 import { calcDayTotals } from "@/lib/macros";
 import { getEffectiveGoals, evaluateGoals } from "@/lib/goals";
 import { MACRO_LABELS, MACRO_UNITS, ALL_MACROS } from "@/lib/types";
@@ -39,8 +39,8 @@ export default async function DayDetailPage({
       .eq("user_id", user!.id)
       .eq("date", date)
       .order("created_at"),
-    fetchAllRows(supabase, "foods", "*, food_units(*)"),
-    supabase.from("recipes").select("*, recipe_ingredients(*, food:foods(*))").order("name"),
+    fetchAllRows(supabase, "foods", LOG_FOOD_COLUMNS),
+    supabase.from("recipes").select(LOG_RECIPE_COLUMNS).order("name"),
     getFavorites(),
   ]);
 
@@ -179,8 +179,8 @@ export default async function DayDetailPage({
       </div>
 
       <ManualLogForm
-        foods={(foodsData ?? []) as FoodWithUnits[]}
-        recipes={(recipesRes.data ?? []) as RecipeWithIngredients[]}
+        foods={(foodsData ?? []) as LogFoodOption[]}
+        recipes={(recipesRes.data ?? []) as unknown as LogRecipeOption[]}
         favoriteFoodIds={favs.foodIds}
         favoriteRecipeIds={favs.recipeIds}
         date={date}

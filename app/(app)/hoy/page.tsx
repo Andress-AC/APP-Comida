@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { DailyLog, DailyExercise, FoodWithUnits, RecipeWithIngredients } from "@/lib/types";
+import { DailyLog, DailyExercise, LogFoodOption, LogRecipeOption, LOG_FOOD_COLUMNS, LOG_RECIPE_COLUMNS } from "@/lib/types";
 import { calcDayTotals } from "@/lib/macros";
 import { getEffectiveGoals } from "@/lib/goals";
 import { getEffectiveDate, getEffectiveDateStr } from "@/lib/dates";
@@ -25,10 +25,10 @@ async function FormSection({ userId, today, hasLogsToday }: { userId: string; to
 
   const supabase = await createClient();
   const [foodsData, recipesResult, favs, templates, recentLogsResult] = await Promise.all([
-    fetchAllRows(supabase, "foods", "*, food_units(*)"),
+    fetchAllRows(supabase, "foods", LOG_FOOD_COLUMNS),
     supabase
       .from("recipes")
-      .select("*, recipe_ingredients(*, food:foods(*))")
+      .select(LOG_RECIPE_COLUMNS)
       .order("name"),
     getFavorites(),
     getTemplates(),
@@ -42,7 +42,8 @@ async function FormSection({ userId, today, hasLogsToday }: { userId: string; to
       .limit(300),
   ]);
 
-  const allFoods = (foodsData ?? []) as FoodWithUnits[];
+  const allFoods = (foodsData ?? []) as LogFoodOption[];
+  const foodById = new Map(allFoods.map((f) => [f.id, f]));
   const freqMap = new Map<string, number>();
   for (const row of recentLogsResult.data ?? []) {
     if (row.food_id) freqMap.set(row.food_id, (freqMap.get(row.food_id) ?? 0) + 1);
@@ -50,15 +51,15 @@ async function FormSection({ userId, today, hasLogsToday }: { userId: string; to
   const recentFoods = [...freqMap.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
-    .map(([id]) => allFoods.find((f) => f.id === id))
-    .filter(Boolean) as FoodWithUnits[];
+    .map(([id]) => foodById.get(id))
+    .filter(Boolean) as LogFoodOption[];
 
   return (
     <>
       <TemplateSection templates={templates} hasLogsToday={hasLogsToday} />
       <ManualLogForm
         foods={allFoods}
-        recipes={(recipesResult.data ?? []) as RecipeWithIngredients[]}
+        recipes={(recipesResult.data ?? []) as unknown as LogRecipeOption[]}
         favoriteFoodIds={favs.foodIds}
         favoriteRecipeIds={favs.recipeIds}
         recentFoods={recentFoods}

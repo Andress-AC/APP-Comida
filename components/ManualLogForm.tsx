@@ -1,19 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FoodWithUnits, RecipeWithIngredients, MEAL_CATEGORIES, MealCategory } from "@/lib/types";
+import { LogFoodOption, LogRecipeOption, MEAL_CATEGORIES, MealCategory } from "@/lib/types";
 import { logFood, logRecipe, logCustomMacros } from "@/actions/daily-logs";
-import FoodSelector, { FoodOption } from "@/components/FoodSelector";
+import FoodSelector from "@/components/FoodSelector";
 import RecipeSelector from "@/components/RecipeSelector";
 
 type LogType = "food" | "recipe" | "custom";
 
 interface Props {
-  foods: FoodWithUnits[];
-  recipes: RecipeWithIngredients[];
+  foods: LogFoodOption[];
+  recipes: LogRecipeOption[];
   favoriteFoodIds?: Set<string>;
   favoriteRecipeIds?: Set<string>;
-  recentFoods?: FoodWithUnits[];
+  recentFoods?: LogFoodOption[];
   /** If provided, logs are added to this date instead of today */
   date?: string;
 }
@@ -29,8 +29,8 @@ function getDefaultMealType(): MealCategory {
 
 export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favoriteRecipeIds, recentFoods = [], date }: Props) {
   const [type, setType] = useState<LogType>("food");
-  const [selectedFood, setSelectedFood] = useState<FoodWithUnits | null>(null);
-  const [selectedRecipe, setSelectedRecipe] = useState<RecipeWithIngredients | null>(null);
+  const [selectedFood, setSelectedFood] = useState<LogFoodOption | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = useState<LogRecipeOption | null>(null);
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("grams");
   const [mealType, setMealType] = useState<MealCategory>(getDefaultMealType);
@@ -48,17 +48,6 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
   const [customFat, setCustomFat] = useState("");
   const [customCarbs, setCustomCarbs] = useState("");
   const [customFiber, setCustomFiber] = useState("");
-
-  const sortedFoods = useMemo(
-    () =>
-      [...foods].sort((a, b) => {
-        const af = favoriteFoodIds?.has(a.id) ? 0 : 1;
-        const bf = favoriteFoodIds?.has(b.id) ? 0 : 1;
-        if (af !== bf) return af - bf;
-        return a.name.localeCompare(b.name, "es");
-      }),
-    [foods, favoriteFoodIds]
-  );
 
   const sortedRecipes = useMemo(
     () =>
@@ -228,8 +217,8 @@ export default function ManualLogForm({ foods, recipes, favoriteFoodIds, favorit
             </div>
           )}
           <FoodSelector
-            foods={sortedFoods as FoodOption[]}
-            onSelect={(food) => { setSelectedFood(food as FoodWithUnits); setUnit("grams"); }}
+            foods={foods}
+            onSelect={(food) => { setSelectedFood(food as LogFoodOption); setUnit("grams"); }}
             placeholder="Buscar alimento..."
             showCategoryFilter={false}
             favoriteFoodIds={favoriteFoodIds}

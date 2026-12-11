@@ -136,6 +136,22 @@ export interface RecipeWithIngredients extends Recipe {
   recipe_ingredients: (RecipeIngredient & { food: Food })[];
 }
 
+// Slim shapes sent to the log form, to keep the mobile payload small
+export const LOG_FOOD_COLUMNS = "id, name, brand, category, store, image_url, food_units(id, name, grams)";
+export type LogFoodOption = Pick<Food, "id" | "name" | "brand" | "category" | "store" | "image_url"> & {
+  food_units: Pick<FoodUnit, "id" | "name" | "grams">[];
+};
+
+export const LOG_RECIPE_COLUMNS =
+  "id, name, categories, recipe_ingredients(id, quantity_grams, food:foods(name, kcal, protein, fat, carbs, fiber))";
+export type LogRecipeOption = Pick<Recipe, "id" | "name" | "categories"> & {
+  recipe_ingredients: {
+    id: string;
+    quantity_grams: number;
+    food: Pick<Food, "name" | "kcal" | "protein" | "fat" | "carbs" | "fiber"> | null;
+  }[];
+};
+
 export interface DailyLog {
   id: string;
   user_id: string;
