@@ -30,71 +30,6 @@ export async function getTemplates(): Promise<DayTemplate[]> {
   return (data ?? []) as DayTemplate[];
 }
 
-export async function saveAsTemplate(name: string, sourceDate?: string) {
-  const { supabase, user, today } = await getUserAndDate();
-  const date = sourceDate ?? today;
-
-  const { data: logs, error } = await supabase
-    .from("daily_logs")
-    .select("food_id, recipe_id, quantity_grams, multiplier, meal_type")
-    .eq("user_id", user.id)
-    .eq("date", date);
-
-  if (error) return { error: error.message };
-  if (!logs || logs.length === 0) return { error: "No hay registros para guardar como plantilla" };
-
-  const { data: template, error: tplError } = await supabase
-    .from("day_templates")
-    .insert({ user_id: user.id, name: name.trim() })
-    .select()
-    .single();
-
-  if (tplError) return { error: tplError.message };
-
-  const items = logs.map((log) => ({
-    template_id: template.id,
-    food_id: log.food_id,
-    recipe_id: log.recipe_id,
-    quantity_grams: log.quantity_grams,
-    multiplier: log.multiplier ?? 1,
-    meal_type: log.meal_type,
-  }));
-
-  const { error: itemsError } = await supabase.from("day_template_items").insert(items);
-  if (itemsError) return { error: itemsError.message };
-
-  revalidatePath("/hoy");
-  return { success: true };
-}
-
-export async function applyTemplate(templateId: string) {
-  const { supabase, user, today } = await getUserAndDate();
-
-  const { data: items, error } = await supabase
-    .from("day_template_items")
-    .select("*")
-    .eq("template_id", templateId);
-
-  if (error) return { error: error.message };
-  if (!items || items.length === 0) return { error: "La plantilla está vacía" };
-
-  const newLogs = items.map((item) => ({
-    user_id: user.id,
-    date: today,
-    food_id: item.food_id,
-    recipe_id: item.recipe_id,
-    quantity_grams: item.quantity_grams,
-    multiplier: item.multiplier ?? 1,
-    meal_type: item.meal_type,
-  }));
-
-  const { error: insertError } = await supabase.from("daily_logs").insert(newLogs);
-  if (insertError) return { error: insertError.message };
-
-  revalidatePath("/hoy");
-  return { success: true, count: newLogs.length };
-}
-
 export async function applyTemplateItems(templateId: string, selectedItemIds: string[], targetDate?: string) {
   const { supabase, user, today } = await getUserAndDate();
   const date = targetDate ?? today;
@@ -126,6 +61,56 @@ export async function applyTemplateItems(templateId: string, selectedItemIds: st
   return { success: true, count: newLogs.length };
 }
 
+export interface TemplateItemInput {
+  food_id: string | null;
+  recipe_id: string | null;
+  quantity_grams: number | null;
+  multiplier: number;
+  meal_type: string;
+}
+
+// Edits are saved as "insert new + delete old" so they only rely on insert/delete permissions
+export async function saveTemplate(input: { id?: string; name: string; items: TemplateItemInput[] }) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const name = input.name.trim();
+  if (!name) return { error: "Ponle un nombre a la plantilla" };
+  const items = input.items.filter((i) => i.food_id || i.recipe_id);
+  if (items.length === 0) return { error: "Añade al menos un alimento o receta" };
+
+  const { data: template, error: tplError } = await supabase
+    .from("day_templates")
+    .insert({ user_id: user.id, name })
+    .select()
+    .single();
+  if (tplError) return { error: tplError.message };
+
+  const { error: itemsError } = await supabase.from("day_template_items").insert(
+    items.map((i) => ({
+      template_id: template.id,
+      food_id: i.food_id,
+      recipe_id: i.recipe_id,
+      quantity_grams: i.food_id ? i.quantity_grams : null,
+      multiplier: i.recipe_id ? i.multiplier || 1 : 1,
+      meal_type: i.meal_type,
+    }))
+  );
+  if (itemsError) {
+    await supabase.from("day_templates").delete().eq("id", template.id);
+    return { error: itemsError.message };
+  }
+
+  if (input.id) {
+    await supabase.from("day_templates").delete().eq("id", input.id).eq("user_id", user.id);
+  }
+
+  revalidatePath("/hoy");
+  revalidatePath("/plantillas");
+  return { success: true };
+}
+
 export async function deleteTemplate(templateId: string) {
   const supabase = await createClient();
 
@@ -137,5 +122,6 @@ export async function deleteTemplate(templateId: string) {
   if (error) return { error: error.message };
 
   revalidatePath("/hoy");
+  revalidatePath("/plantillas");
   return { success: true };
 }

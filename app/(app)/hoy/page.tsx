@@ -18,7 +18,7 @@ import { fetchAllRows } from "@/lib/fetch-all-foods";
 import { Suspense } from "react";
 
 // ── Formulario diferido: foods + recipes se cargan en segundo plano ──────────
-async function FormSection({ userId, today, hasLogsToday }: { userId: string; today: string; hasLogsToday: boolean }) {
+async function FormSection({ userId }: { userId: string }) {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
   const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().slice(0, 10);
@@ -56,7 +56,7 @@ async function FormSection({ userId, today, hasLogsToday }: { userId: string; to
 
   return (
     <>
-      <TemplateSection templates={templates} hasLogsToday={hasLogsToday} />
+      <TemplateSection templates={templates} />
       <ManualLogForm
         foods={allFoods}
         recipes={(recipesResult.data ?? []) as unknown as LogRecipeOption[]}
@@ -153,7 +153,7 @@ export default async function HoyPage() {
 
       {/* Formulario de añadir: carga en streaming mientras el resto ya se ve */}
       <Suspense fallback={<FormSkeleton />}>
-        <FormSection userId={user!.id} today={today} hasLogsToday={logs.length > 0} />
+        <FormSection userId={user!.id} />
       </Suspense>
 
       <div className="space-y-2">
